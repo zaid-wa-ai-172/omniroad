@@ -1,5 +1,9 @@
 # Omniroad
 
+**Live site: [omniroad.vercel.app](https://omniroad.vercel.app/)** — the hosted build, already running.
+
+**Or run it on your own computer:** `npm start`, then open <http://127.0.0.1:18765/>. Same app, same dashboard, no hosted daily limits, and your provider keys stay on your machine (see [Run on your computer](#run-on-your-computer)).
+
 Owner-only bring-your-own-key AI model gateway. The dashboard shows one card per provider. Open a card, paste that provider's key, and Omniroad fetches the provider's model list and namespaces every model under your own `omniroad_…` key. Keys start with chat disabled. Saving or refreshing a key fetches the model list, not a model response.
 
 Supported providers, each with its documented base URL and model-list endpoint:

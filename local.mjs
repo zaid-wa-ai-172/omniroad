@@ -3,7 +3,8 @@ import {spawn} from 'node:child_process';
 import {createCipheriv,createDecipheriv,createHash,randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {homedir,platform} from 'node:os';
 import {chmod,mkdir,open,readFile,rename,unlink} from 'node:fs/promises';
-import {dirname,join,resolve} from 'node:path';
+import {readdirSync} from 'node:fs';
+import {dirname,extname,join,resolve} from 'node:path';
 import {Readable} from 'node:stream';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
@@ -19,6 +20,10 @@ const staticFiles={
  '/':['index.html','text/html; charset=utf-8'], '/main.css':['main.css','text/css; charset=utf-8'],
  '/ui.js':['ui.js','text/javascript; charset=utf-8'], '/mark.webp':['mark.webp','image/webp'], '/favicon.png':['favicon.png','image/png']
 };
+const logoTypes={'.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
+for(const file of readdirSync(join(staticDir,'logos'))){
+  const type=logoTypes[extname(file)];if(type)staticFiles['/logos/'+file]=['logos/'+file,type];
+}
 const json=(message,status)=>Response.json({error:{message,type:'invalid_request_error',code:status}},{status});
 const hash=v=>createHash('sha256').update(v).digest();
 const eq=(a,b)=>timingSafeEqual(hash(a),hash(b));

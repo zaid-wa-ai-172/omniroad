@@ -1,13 +1,33 @@
 # Omniroad
 
-Owner-only bring-your-own-key AI model gateway. The hosted dashboard manages OpenAI, Gemini, Anthropic, OpenRouter, Groq and trusted public HTTPS OpenAI-compatible endpoints. Keys start with chat disabled. Saving or refreshing a key fetches the provider's model list, not a model response.
+Owner-only bring-your-own-key AI model gateway. The dashboard shows one card per provider. Open a card, paste that provider's key, and Omniroad fetches the provider's model list and namespaces every model under your own `omniroad_…` key. Keys start with chat disabled. Saving or refreshing a key fetches the model list, not a model response.
+
+Supported providers, each with its documented base URL and model-list endpoint:
+
+| Provider | Base URL | Models |
+| --- | --- | --- |
+| OpenAI | `https://api.openai.com/v1` | `GET /models` |
+| Anthropic | `https://api.anthropic.com/v1` | `GET /models` (`x-api-key`) |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `GET /models` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `GET /models/user` |
+| Groq | `https://api.groq.com/openai/v1` | `GET /models` |
+| Cerebras | `https://api.cerebras.ai/v1` | `GET /models` |
+| DeepSeek | `https://api.deepseek.com` | `GET /models` |
+| Hugging Face | `https://router.huggingface.co/v1` | `GET /models` |
+| Mistral | `https://api.mistral.ai/v1` | `GET /models` |
+| NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | `GET /models` |
+| OpenCode Zen | `https://opencode.ai/zen/v1` | `GET /models` |
+| OpenCode Go | `https://opencode.ai/zen/go/v1` | `GET /models` |
+| Custom | any trusted public HTTPS base | `GET /models` |
+
+One connection per built-in provider, so a provider's key is replaced rather than duplicated. Custom OpenAI-compatible endpoints can be added more than once, each under its own label. OpenCode Zen and OpenCode Go publish some models only on the Anthropic `/messages` or OpenAI `/responses` APIs; Omniroad speaks Chat Completions, so those models appear in the catalog but the provider rejects the call. The card for each provider says so.
 
 ## Use
 
 1. Open the Omniroad production site and enter the dashboard passphrase. Never send it or provider keys in a message.
-2. Add a provider under **Provider keys**, giving it a unique label. Click **Save and test key**. Use **Test / refresh** to update the model catalog. OpenRouter discovery uses its authenticated catalog. A custom service must expose `GET /models` and `POST /chat/completions` under its base URL.
-3. If you accept potential provider charges, click **Enable chat** for that connection. Generate the `omniroad_…` key and copy it immediately. It is displayed only once. You can rotate or revoke it without changing any upstream credentials.
-4. In an OpenAI Chat Completions client, set the base URL to the exact `/v1` URL shown by the dashboard. Use a full model ID such as `label/upstream-model-id`. `GET /v1/models` returns the catalog with `chat_supported` and `chat_enabled` flags. `POST /v1/chat/completions` supports one text choice, plus optional SSE streaming and compatible client-defined function tools. Omniroad never executes tools.
+2. Under **Provider keys**, find the provider's card and click **Add key**. Paste the key on the provider's own site first, never in a chat. **Save and test key** stores it encrypted and loads that provider's models; the card then shows how many are available in green. Use **Edit → Test / refresh models** to reload the catalog, **Enable chat** to allow calls on that connection, and **Remove connection** to delete the key. A custom service must expose `GET /models` and `POST /chat/completions` under its base URL.
+3. If you accept potential provider charges, enable chat for that connection. Generate the `omniroad_…` key and copy it immediately. It is displayed only once. You can rotate or revoke it without changing any upstream credentials.
+4. In an OpenAI Chat Completions client, set the base URL to the exact `/v1` URL shown by the dashboard. Use a full model ID such as `label/upstream-model-id`; the label is the provider's card name (`groq/…`, `nvidia/…`, `opencode-go/…`) or your own label for a custom endpoint. `GET /v1/models` returns the catalog with `chat_supported` and `chat_enabled` flags. `POST /v1/chat/completions` supports one text choice, plus optional SSE streaming and compatible client-defined function tools. Omniroad never executes tools.
 
 ```sh
 export OMNIROAD_BASE_URL='https://omniroad.vercel.app/v1'

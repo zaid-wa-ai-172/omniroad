@@ -19,7 +19,7 @@ function helpers(s){
 test('loopback service bootstraps a separate encrypted profile, removes hosted caps, and unlocks after restart',async t=>{
  const dataDir=await mkdtemp(join(tmpdir(),'omniroad-test-'));const passphrase=secret(),providerKey='fixture_'+secret();const {requests,transport}=fixture();
  let s=await startLocal({port:0,dataDir,transport});t.after(async()=>{await stop(s);await rm(dataDir,{recursive:true,force:true});});
- a.equal(s.server.address().address,'127.0.0.1');a.match(await (await fetch(s.origin)).text(),/One API Key\./);
+ a.equal(s.server.address().address,'127.0.0.1');a.match(await (await fetch(s.origin)).text(),/One API Key\./);const logo=await fetch(s.origin+'/logos/groq.png');a.equal(logo.status,200);a.match(logo.headers.get('content-type'),/image\/png/);
  let {send,cookieFrom}=helpers(s);let r=await send('/dashboard/local-mode');a.deepEqual(await r.json(),{local:true,needsSetup:true,locked:true});
  r=await send('/v1/models');a.equal(r.status,423);
  const observedHostStatus=await new Promise((resolve,reject)=>{const x=request(s.origin,{headers:{Host:'example.net'}},resp=>{resp.resume();resolve(resp.statusCode);});x.on('error',reject);x.end();});a.equal(observedHostStatus,421);

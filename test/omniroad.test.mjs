@@ -5,14 +5,17 @@ import {app,customBase,publicAddress} from '../lib/core.mjs';
 
 const origin='https://omniroad.example.net';
 const day='2026-12-20T00:00:00Z';
-function fixture(){
+function fixture({google=null,googleUser=null}={}){
  const data=new Map(),up=[];const password='correct-horse-'+randomBytes(6).toString('hex'),email='owner@example.com',setupToken='setup-'+randomBytes(12).toString('hex');
  let serial=0,clock=Date.parse(day);
  const store={async get(k){return structuredClone(data.get(k)||null)},async put(k,value,etag){const current=data.get(k);if((current?.etag??null)!==etag)throw Object.assign(new Error('conflict'),{status:409});data.set(k,{etag:String(++serial),value:structuredClone(value)});}};
- const transport=async(url,init)=>{up.push({url,...init});if(url.includes('/models'))return Response.json({data:[{id:'models/test-chat'},{id:'test-embedding'}]});const params=JSON.parse(init.body);if(params.stream){const text='data: '+JSON.stringify({model:params.model,choices:[{delta:{content:'hello'}}]})+'\n\ndata: [DONE]\n\n';return new Response(new ReadableStream({start(c){c.enqueue(Buffer.from(text.slice(0,21)));c.enqueue(Buffer.from(text.slice(21)));c.close();}}),{headers:{'content-type':'text/event-stream'}});}return Response.json({model:params.model,choices:[{message:{content:'hello'}}]});};
- const run=app({root:randomBytes(32).toString('base64url'),setupToken,origin,store,transport,now:()=>clock});
- const req=(path,{auth,body,cookie,csrf=origin}={})=>run(new Request(`${origin}/${path}`,{method:body===undefined?'GET':'POST',headers:{'origin':csrf,...(auth?{authorization:`Bearer ${auth}`} :{}),...(cookie?{'cookie':cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)}),path);
- const setup=async()=>{const r=await req('dashboard/setup',{body:{code:setupToken,email,password}});a.equal(r.status,200);a.match(r.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Strict/);return r.headers.get('set-cookie').split(';')[0];};
+ const transport=async(url,init)=>{up.push({url,...init});
+  if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'ya29.fixture',token_type:'Bearer'});
+  if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json(googleUser||{});
+  if(url.includes('/models'))return Response.json({data:[{id:'models/test-chat'},{id:'test-embedding'}]});const params=JSON.parse(init.body);if(params.stream){const text='data: '+JSON.stringify({model:params.model,choices:[{delta:{content:'hello'}}]})+'\n\ndata: [DONE]\n\n';return new Response(new ReadableStream({start(c){c.enqueue(Buffer.from(text.slice(0,21)));c.enqueue(Buffer.from(text.slice(21)));c.close();}}),{headers:{'content-type':'text/event-stream'}});}return Response.json({model:params.model,choices:[{message:{content:'hello'}}]});};
+ const run=app({root:randomBytes(32).toString('base64url'),setupToken,origin,store,transport,google,now:()=>clock});
+ const req=(path,{auth,body,cookie,csrf=origin}={})=>run(new Request(`${origin}/${path}`,{method:body===undefined?'GET':'POST',headers:{'origin':csrf,...(auth?{authorization:`Bearer ${auth}`} :{}),...(cookie?{'cookie':cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)}),path.split('?')[0]);
+ const setup=async()=>{const r=await req('dashboard/setup',{body:{code:setupToken,email,password,consent:true}});a.equal(r.status,200);a.match(r.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Strict/);return r.headers.get('set-cookie').split(';')[0];};
  const login=async()=>{const r=await req('dashboard/login',{body:{email,password}});a.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0];};
  const key='fixture_'+randomBytes(18).toString('hex');
  const connect=async(cookie)=>{const r=await req('dashboard/provider',{cookie,body:{action:'save',kind:'gemini',slug:'gem',key}});a.equal(r.status,200);const j=await r.json();a.equal(j.providers[0].models.length,2);a.ok(!JSON.stringify(j).includes(key));return j;};
@@ -23,12 +26,12 @@ test('owner signup, sign-in and API access stay separate',async()=>{
  const f=fixture();
  a.equal((await f.req('dashboard/state')).status,401);
  const info=await (await f.req('dashboard/session')).json();
- a.deepEqual(info,{local:false,needsSetup:true,signedIn:false,email:null,lockedFor:0});
+ a.deepEqual(info,{local:false,needsSetup:true,signedIn:false,email:null,lockedFor:0,googleEnabled:false,googleEmail:null});
  a.equal((await f.req('dashboard/login',{body:{email:f.email,password:f.password}})).status,409);
- a.equal((await f.req('dashboard/setup',{body:{code:'wrong-code-wrong-code',email:f.email,password:f.password}})).status,403);
- a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:'not-an-email',password:f.password}})).status,400);
- a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:'short'}})).status,400);
- a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:f.password},csrf:'https://different.example.net'})).status,403);
+ a.equal((await f.req('dashboard/setup',{body:{code:'wrong-code-wrong-code',email:f.email,password:f.password,consent:true}})).status,403);
+ a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:'not-an-email',password:f.password,consent:true}})).status,400);
+ a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:'short',consent:true}})).status,400);
+ a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:f.password,consent:true},csrf:'https://different.example.net'})).status,403);
  const c=await f.setup();
  a.equal((await f.req('dashboard/login',{body:{email:f.email,password:'wrong-password-xx'}})).status,401);
  a.equal((await f.req('dashboard/login',{body:{email:'other@example.com',password:f.password}})).status,401);
@@ -44,7 +47,7 @@ test('owner signup, sign-in and API access stay separate',async()=>{
 });
 test('a used setup code cannot be replayed',async()=>{
  const f=fixture();await f.setup();
- const again=await f.req('dashboard/setup',{body:{code:f.setupToken,email:'attacker@example.com',password:'attacker-password-1'}});
+ const again=await f.req('dashboard/setup',{body:{code:f.setupToken,email:'attacker@example.com',password:'attacker-password-1',consent:true}});
  a.equal(again.status,403);a.match((await again.json()).error.message,/already been used/);
 });
 test('repeated sign-in failures lock the account, then it recovers',async()=>{
@@ -98,9 +101,88 @@ test('bare-array and capability-flagged model lists are understood',async()=>{
  const store={async get(k){return structuredClone(data.get(k)||null)},async put(k,value,etag){const cur=data.get(k);if((cur?.etag??null)!==etag)throw Object.assign(new Error('conflict'),{status:409});data.set(k,{etag:String(++serial),value:structuredClone(value)});}};
  const transport=async()=>Response.json([{id:'mistral-large-latest',capabilities:{completion_chat:true}},{id:'mistral-embed',capabilities:{completion_chat:false}}]);
  const run=app({root:randomBytes(32).toString('base64url'),setupToken,origin:origin2,store,transport});
- const req=(path,body,cookie)=>run(new Request(origin2+'/'+path,{method:body===undefined?'GET':'POST',headers:{origin:origin2,...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)}),path);
- const signup=await req('dashboard/setup',{code:setupToken,email,password});a.equal(signup.status,200);const cookie=signup.headers.get('set-cookie').split(';')[0];
+ const req=(path,body,cookie)=>run(new Request(origin2+'/'+path,{method:body===undefined?'GET':'POST',headers:{origin:origin2,...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)}),path.split('?')[0]);
+ const signup=await req('dashboard/setup',{code:setupToken,email,password,consent:true});a.equal(signup.status,200);const cookie=signup.headers.get('set-cookie').split(';')[0];
  const r=await req('dashboard/provider',{action:'save',kind:'mistral',slug:'mistral',key:'fixture_'+randomBytes(18).toString('hex')},cookie);
  a.equal(r.status,200);const v=await r.json();
  a.deepEqual(v.providers[0].models.map(m=>[m.gatewayId,m.chat]),[['mistral/mistral-embed',false],['mistral/mistral-large-latest',true]]);
+});
+
+test('creating the owner account requires agreeing to the terms',async()=>{
+ const f=fixture();
+ const noConsent=await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:f.password}});
+ a.equal(noConsent.status,400);a.match((await noConsent.json()).error.message,/Agree to the Terms/);
+ const falsy=await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:f.password,consent:'yes'}});
+ a.equal(falsy.status,400);
+ const ok=await f.req('dashboard/setup',{body:{code:f.setupToken,email:f.email,password:f.password,consent:true}});
+ a.equal(ok.status,200);
+ const owner=[...f.data.values()][0].value.owner;
+ a.ok(Date.parse(owner.consentAt)>0,'consent timestamp is stored with the owner');
+});
+
+test('Google sign-in accepts only the owner address and never creates an account',async()=>{
+ const google={clientId:'client-123.apps.googleusercontent.com',clientSecret:'secret-abc'};
+ const f=fixture({google,googleUser:{email:'owner@example.com',email_verified:true}});
+ await f.setup();
+ const session=await (await f.req('dashboard/session')).json();
+ a.equal(session.googleEnabled,true);
+ const start=await f.req('dashboard/auth/google');
+ a.equal(start.status,302);
+ const location=new URL(start.headers.get('location'));
+ a.equal(location.origin,'https://accounts.google.com');
+ a.equal(location.searchParams.get('client_id'),google.clientId);
+ a.equal(location.searchParams.get('redirect_uri'),origin+'/dashboard/auth/google/callback');
+ a.equal(location.searchParams.get('scope'),'openid email');
+ const state=location.searchParams.get('state');
+ const cookie=start.headers.get('set-cookie');
+ a.match(cookie,/^__Host-omniroad-oauth=/);a.match(cookie,/HttpOnly/);a.match(cookie,/SameSite=Lax/);
+ const cb=await f.req('dashboard/auth/google/callback?'+new URLSearchParams({state,code:'4/fixture-code'}),{cookie:cookie.split(';')[0]});
+ a.equal(cb.status,302);a.equal(cb.headers.get('location'),origin+'/');
+ const sc=cb.headers.get('set-cookie');a.match(sc,/^__Host-omniroad=/);
+ const authed=await f.req('dashboard/state',{cookie:sc.split(';')[0]});
+ a.equal(authed.status,200);a.equal((await authed.json()).account.email,'owner@example.com');
+ a.equal(f.up.some(u=>u.url==='https://oauth2.googleapis.com/token'&&String(u.body).includes('grant_type=authorization_code')),true);
+});
+
+test('Google sign-in rejects other accounts, unverified addresses and forged callbacks',async()=>{
+ const google={clientId:'client-123.apps.googleusercontent.com',clientSecret:'secret-abc'};
+ const other=fixture({google,googleUser:{email:'someone.else@gmail.com',email_verified:true}});
+ await other.setup();
+ const start=await other.req('dashboard/auth/google');
+ const state=new URL(start.headers.get('location')).searchParams.get('state');
+ const cookie=start.headers.get('set-cookie').split(';')[0];
+ const rejected=await other.req('dashboard/auth/google/callback?'+new URLSearchParams({state,code:'4/fixture-code'}),{cookie});
+ a.equal(rejected.status,302);a.equal(rejected.headers.get('location'),origin+'/?google=not_owner');
+ a.match(rejected.headers.get('set-cookie'),/Max-Age=0/);
+ const noSession=await other.req('dashboard/session');
+ a.equal((await noSession.json()).signedIn,false);
+
+ const unverified=fixture({google,googleUser:{email:'owner@example.com',email_verified:false}});
+ await unverified.setup();
+ const s2=await unverified.req('dashboard/auth/google');
+ const st2=new URL(s2.headers.get('location')).searchParams.get('state');
+ const c2=s2.headers.get('set-cookie').split(';')[0];
+ const r2=await unverified.req('dashboard/auth/google/callback?'+new URLSearchParams({state:st2,code:'4/fixture-code'}),{cookie:c2});
+ a.equal(r2.headers.get('location'),origin+'/?google=not_owner');
+
+ const forged=fixture({google,googleUser:{email:'owner@example.com',email_verified:true}});
+ await forged.setup();
+ const s3=await forged.req('dashboard/auth/google');
+ const st3=new URL(s3.headers.get('location')).searchParams.get('state');
+ const noCookie=await forged.req('dashboard/auth/google/callback?'+new URLSearchParams({state:st3,code:'4/fixture-code'}));
+ a.equal(noCookie.status,400);
+ const c3=s3.headers.get('set-cookie').split(';')[0];
+ const tampered=await forged.req('dashboard/auth/google/callback?'+new URLSearchParams({state:st3.slice(0,-2)+'aa',code:'4/fixture-code'}),{cookie:c3});
+ a.equal(tampered.status,400);
+ const wrongCode=await forged.req('dashboard/auth/google/callback?'+new URLSearchParams({state:st3,code:'x'}),{cookie:c3});
+ a.equal(wrongCode.status,400);
+ a.equal((await (await forged.req('dashboard/session')).json()).signedIn,false);
+});
+
+test('Google sign-in stays off when it is not configured or when running locally',async()=>{
+ const f=fixture();
+ a.equal((await f.req('dashboard/auth/google')).status,404);
+ const localRun=app({root:randomBytes(32).toString('base64url'),setupToken:'setup-'+randomBytes(12).toString('hex'),origin:'http://127.0.0.1:18765',store:{async get(){return null},async put(){}},transport:async()=>Response.json({}),local:true,google:{clientId:'client-123.apps.googleusercontent.com',clientSecret:'secret-abc'}});
+ const info=await (await localRun(new Request('http://127.0.0.1:18765/dashboard/session'),'dashboard/session')).json();
+ a.equal(info.local,true);a.equal(info.googleEnabled,false);
 });

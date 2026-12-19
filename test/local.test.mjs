@@ -34,19 +34,19 @@ test('loopback owner account, session, restart and reset keep provider keys',asy
  let {send,cookieFrom}=helpers(s);
 
  let r=await send('/dashboard/session');
- a.deepEqual(await r.json(),{local:true,needsSetup:true,signedIn:false,email:null,lockedFor:0});
+ a.deepEqual(await r.json(),{local:true,needsSetup:true,signedIn:false,email:null,lockedFor:0,googleEnabled:false,googleEmail:null});
  a.equal((await send('/v1/models')).status,401);
  a.equal((await send('/dashboard/state')).status,401);
  const observedHostStatus=await new Promise((resolve,reject)=>{const x=request(s.origin,{headers:{Host:'example.net'}},resp=>{resp.resume();resolve(resp.statusCode);});x.on('error',reject);x.end();});
  a.equal(observedHostStatus,421);
 
  const code=new URL(s.setupURL).hash.slice(7);
- r=await send('/dashboard/setup',{origin:'https://example.net',body:{code,email,password}});a.equal(r.status,403);
+ r=await send('/dashboard/setup',{origin:'https://example.net',body:{code,email,password,consent:true}});a.equal(r.status,403);
  r=await send('/dashboard/setup',{body:{code:'wrong-code-wrong-code',email,password}});a.equal(r.status,403);
  r=await send('/dashboard/setup',{body:{code,email,password:'short'}});a.equal(r.status,400);
- r=await send('/dashboard/setup',{body:{code,email,password}});
+ r=await send('/dashboard/setup',{body:{code,email,password,consent:true}});
  a.equal(r.status,200);a.match(r.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);let cookie=cookieFrom(r);a.ok(cookie);
- r=await send('/dashboard/setup',{body:{code,email,password}});a.equal(r.status,403);
+ r=await send('/dashboard/setup',{body:{code,email,password,consent:true}});a.equal(r.status,403);
  r=await send('/dashboard/login',{body:{email,password:'wrong-password-1'}});a.equal(r.status,401);
  r=await send('/dashboard/login',{body:{email,password}});a.equal(r.status,200);cookie=cookieFrom(r);
 
@@ -85,7 +85,7 @@ test('loopback owner account, session, restart and reset keep provider keys',asy
  const models=await (await send('/v1/models',{token})).json();
  a.equal(models.data[0].id,'test-provider/test-model','provider keys survive a reset');
  const code2=new URL(s.setupURL).hash.slice(7);
- r=await send('/dashboard/setup',{body:{code:code2,email:'new@example.com',password:'another-local-password'}});a.equal(r.status,200);
+ r=await send('/dashboard/setup',{body:{code:code2,email:'new@example.com',password:'another-local-password',consent:true}});a.equal(r.status,200);
  const st2=JSON.parse(await readFile(join(dataDir,'state.json'),'utf8')).value;
  a.equal(st2.owner.email,'new@example.com');a.equal(st2.providers.length,1);
 });

@@ -32,6 +32,14 @@ Omniroad has one owner account per deployment. On the first visit, a one-time se
 
 The one-time link comes from the terminal in local mode and from `OMNIROAD_SETUP_TOKEN` on Vercel. It is refused once an account exists, so it cannot be replayed. To reset a forgotten password, use `npm run reset-owner` locally, or change `OMNIROAD_SETUP_TOKEN` and redeploy on Vercel; both keep provider connections and the Omniroad gateway key.
 
+Creating the account requires ticking **I agree to the Terms of Use and the Privacy Policy**. Both documents are served by the app at `/terms` and `/privacy`, and the consent is enforced on the server: a setup request without it is refused with a 400, and the time of consent is stored with the owner account.
+
+### Google sign-in
+
+If `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, the sign-in form also shows **Continue with Google**. It signs in the owner account and nothing else: Google is asked only for the email address and whether Google has verified it, and the callback signs in only when that address matches the owner email exactly. Any other Google account, and any unverified address, is sent back to the form with a message and no session. Google sign-in cannot create an account, and it cannot change the owner email.
+
+Add `https://<your-site>/dashboard/auth/google/callback` as an authorised redirect URI on a **Web application** OAuth client in Google Cloud. The flow uses a signed, expiring `state` value checked against an HttpOnly cookie, so a callback that did not start in that browser is refused. Local mode does not offer Google sign-in, because Google will not accept a loopback redirect for a Web client; use the email and password there.
+
 ## Use
 
 1. Open the Omniroad production site and sign in with the owner email and password you created. Never send the password or provider keys in a message. Sessions last 12 hours; **Sign out** ends one immediately.
@@ -59,6 +67,7 @@ Use a separate Vercel Hobby project, a **private** Vercel Blob store connected t
 - `OMNIROAD_ROOT`: 32 random bytes, base64url without padding (43 characters). It encrypts the provider keys and signs sessions. Keep it backed up; if it is lost, every provider key has to be re-entered.
 - `OMNIROAD_ORIGIN`: the site's canonical HTTPS origin, no trailing slash.
 - `OMNIROAD_SETUP_TOKEN`: a random code of at least 16 characters. It authorises creating the owner account, and replacing it later.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (optional): a Google OAuth **Web application** client whose authorised redirect URI is `https://<your-site>/dashboard/auth/google/callback`. Set both or neither; with neither, the Google button does not appear and the routes answer 404. These two are safe to rotate without touching provider keys.
 
 Deploy production, then open `https://<your-site>/#setup=<OMNIROAD_SETUP_TOKEN>` once to create the owner account. That link works once: after the account exists the same code is refused, which is what stops anyone else from claiming the site. The owner password is stored as a salted scrypt hash in the private Blob store, never as plaintext or a reversible digest, and five failed sign-ins lock sign-in for 30 seconds, doubling up to 15 minutes.
 

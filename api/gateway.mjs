@@ -35,7 +35,7 @@ export default {async fetch(req){
   const u=new URL(req.url);
   const route=u.pathname.startsWith('/v1/')||u.pathname.startsWith('/dashboard/')?u.pathname.slice(1):u.searchParams.get('route')||'';
   try{
-    engine??=app({root:process.env.OMNIROAD_ROOT,setupToken:process.env.OMNIROAD_SETUP_TOKEN||null,origin:process.env.OMNIROAD_ORIGIN||(process.env.VERCEL_PROJECT_PRODUCTION_URL?'https://'+process.env.VERCEL_PROJECT_PRODUCTION_URL:''),store});
+    engine??=app({root:process.env.OMNIROAD_ROOT,setupToken:process.env.OMNIROAD_SETUP_TOKEN||null,origin:process.env.OMNIROAD_ORIGIN||(process.env.VERCEL_PROJECT_PRODUCTION_URL?'https://'+process.env.VERCEL_PROJECT_PRODUCTION_URL:''),store,google:{clientId:process.env.GOOGLE_CLIENT_ID||'',clientSecret:process.env.GOOGLE_CLIENT_SECRET||''}});
     return await engine(req,route);
   }catch{return locked();}
 }};

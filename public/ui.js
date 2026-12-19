@@ -5,11 +5,15 @@ const logoFor=kind=>'/logos/'+(LOGOS[kind]||'custom.svg');
 let state, page=0, current=null;
 const local=location.protocol==='http:'&&location.hostname==='127.0.0.1';
 let setupCode=new URLSearchParams(location.hash.slice(1)).get('setup'), authMode='login';
+const googleNote=new URLSearchParams(location.search).get('google');
+const GOOGLE_NOTES={not_owner:'That Google account does not own this gateway. Sign in with the dashboard email and password.',rejected:'Google did not confirm the sign-in. Try again, or use your password.',unreachable:'Could not reach Google just now. Try again, or use your password.',cancelled:'Google sign-in was cancelled.'};
 if(setupCode)history.replaceState(null,'',location.pathname+location.search);
 if(local){$('mode-label').textContent='LOCAL GATEWAY';document.title='Omniroad | Local AI Gateway';}
 function setupView(info){
  const setup=!!info?.needsSetup;authMode=setup?'setup':'login';
  const button=$('login-form').querySelector('button[type=submit]'),hint=$('login-hint');
+ const google=!!info?.googleEnabled&&!setup;
+ $('google-button').hidden=!google;$('google-or').hidden=!google;$('consent-row').hidden=!setup;
  $('login-title').textContent=setup?'Create owner account':'Sign in';
  $('login-copy').textContent=setup?(local?'Choose the email and password for this computer. They are separate from the hosted site.':'Choose the email and password you will use to open this dashboard.'):(local?'Sign in to the dashboard stored on this computer.':"Use the email and password you set for this dashboard.");
  $('pass-label').textContent=setup?'Choose a password (10+ characters)':'Password';
@@ -25,6 +29,7 @@ function setupView(info){
   hint.hidden=!setup;button.disabled=false;
   hint.textContent=setup?'This setup link works once. After that, sign in with the email and password you choose.':'';
  }
+ if(!setup&&googleNote&&GOOGLE_NOTES[googleNote])status('login-message',GOOGLE_NOTES[googleNote],true);
 }
 const pageSize=25;
 function status(id,text,error=false){const el=$(id);if(!el)return;el.textContent=text;el.toggleAttribute('data-error',error);}
@@ -102,7 +107,10 @@ function renderModels(){const container=$('model-list');container.replaceChildre
  if($('play-model').value&&!models().some(m=>m.enabled&&m.gatewayId===$('play-model').value)){$('play-model').value='';$('run').disabled=true;}}
 function render(){$('provider-count').textContent=state.providers.length;$('model-count').textContent=models().length;$('key-status').textContent=state.gateway?'Active':'Not issued';$('base-url').value=state.baseURL;$('rotate').textContent=state.gateway?'Rotate key':'Generate key';$('revoke').hidden=!state.gateway;renderProviders();renderModels();}
 async function load(){try{state=await api('state');authView(true);render();}catch(e){authView(false);if(e.status!==401)status('login-message',e.message,true);}}
-$('login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,'login-message',async()=>{status('login-message',authMode==='setup'?'Creating the account…':'Signing in…');const email=$('email').value.trim(),password=$('pass').value;$('pass').value='';if(authMode==='setup'){await api('setup',{code:setupCode,email,password});setupCode=null;history.replaceState(null,'',location.pathname+location.search);}else await api('login',{email,password});status('login-message','');await load();});});
+$('login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,'login-message',async()=>{const consent=$('consent').checked;
+ if(authMode==='setup'&&!consent){status('login-message','Agree to the Terms of Use and the Privacy Policy to create the account.',true);return;}
+ status('login-message',authMode==='setup'?'Creating the account…':'Signing in…');const email=$('email').value.trim(),password=$('pass').value;$('pass').value='';
+ if(authMode==='setup'){await api('setup',{code:setupCode,email,password,consent:true});setupCode=null;history.replaceState(null,'',location.pathname+location.search);}else await api('login',{email,password});status('login-message','');await load();});});
 $('logout').addEventListener('click',async()=>{try{await api('logout',{});authView(false);}catch(e){status('gateway-message',e.message,true);}});
 $('pd-cancel').addEventListener('click',()=>{$('provider-dialog').close();current=null;});
 $('provider-form').addEventListener('submit',e=>{e.preventDefault();if(!current)return;const meta=current.meta,kind=meta.kind,slug=kind==='custom'?($('slug').value.trim()||'custom'):kind;

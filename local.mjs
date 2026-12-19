@@ -16,7 +16,9 @@ const security={
 };
 const staticFiles={
  '/':['index.html','text/html; charset=utf-8'], '/main.css':['main.css','text/css; charset=utf-8'],
- '/ui.js':['ui.js','text/javascript; charset=utf-8'], '/mark.webp':['mark.webp','image/webp'], '/favicon.png':['favicon.png','image/png']
+ '/ui.js':['ui.js','text/javascript; charset=utf-8'], '/mark.webp':['mark.webp','image/webp'], '/favicon.png':['favicon.png','image/png'],
+ '/privacy':['privacy.html','text/html; charset=utf-8'], '/terms':['terms.html','text/html; charset=utf-8'],
+ '/privacy.html':['privacy.html','text/html; charset=utf-8'], '/terms.html':['terms.html','text/html; charset=utf-8']
 };
 const logoTypes={'.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
 for(const file of readdirSync(join(staticDir,'logos'))){
@@ -98,7 +100,7 @@ export async function startLocal({port=18765,dataDir=join(homedir(),'.omniroad')
  });
  server.requestTimeout=90_000;server.headersTimeout=10_000;
  await new Promise((ready,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{host=`127.0.0.1:${server.address().port}`;origin='http://'+host;ready();});});
- handler=app({root:base64(seed),origin,store,transport,local:true,setupToken:bootstrap});
+ handler=app({root:base64(seed),origin,store,transport,local:true,setupToken:bootstrap,google:{clientId:process.env.GOOGLE_CLIENT_ID||'',clientSecret:process.env.GOOGLE_CLIENT_SECRET||''}});
  return {server,origin,setupURL:bootstrap?origin+'/#setup='+bootstrap:null,dir};
 }
 function openBrowser(url){

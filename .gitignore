@@ -1,0 +1,8 @@
+node_modules/
+.vercel/
+.env*
+.omniroad/
+*.tmp
+*.log
+*.zip
+.DS_Store

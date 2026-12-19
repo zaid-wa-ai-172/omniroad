@@ -1,0 +1,1 @@
+{"name":"omniroad","private":true,"version":"1.0.0","type":"module","engines":{"node":"22.x"},"scripts":{"start":"node local.mjs","test":"node --test","build":"node -e \"console.log('OmniRoad ready')\""},"dependencies":{"@vercel/blob":"3.0.0","ipaddr.js":"2.3.0"}}

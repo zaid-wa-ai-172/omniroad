@@ -4,16 +4,27 @@ const LOGOS={'openai':'openai.png','anthropic':'anthropic.svg','gemini':'gemini.
 const logoFor=kind=>'/logos/'+(LOGOS[kind]||'custom.svg');
 let state, page=0, current=null;
 const local=location.protocol==='http:'&&location.hostname==='127.0.0.1';
-let localConfig=null, setupCode=local?new URLSearchParams(location.hash.slice(1)).get('setup'):null;
+let setupCode=new URLSearchParams(location.hash.slice(1)).get('setup'), authMode='login';
 if(setupCode)history.replaceState(null,'',location.pathname+location.search);
 if(local){$('mode-label').textContent='LOCAL GATEWAY';document.title='Omniroad | Local AI Gateway';}
-function setupView(){const needed=!!localConfig?.needsSetup;
- $('login-title').textContent=needed?'Set up local Omniroad':'Unlock Omniroad';
- $('login-copy').textContent=needed?'Choose a new passphrase to encrypt your local profile. It is separate from the hosted site.':local?'Unlock the profile stored on this computer. The hosted site is not used.':'Your dashboard and API key controls are private.';
- $('pass-label').textContent=needed?'Choose a local passphrase (14+ characters)':'Dashboard passphrase';
- $('pass').placeholder=needed?'Choose a new passphrase':'Enter passphrase';$('pass').autocomplete=needed?'new-password':'current-password';$('pass').minLength=needed?14:0;$('pass').maxLength=256;
- $('login-action').textContent=needed?'Create local profile':'Unlock dashboard';$('login-form').querySelector('button').disabled=needed&&!setupCode;
- if(needed&&!setupCode)status('login-message','Open the one-time setup link printed in the terminal. Restart Omniroad to get a fresh link.',true);
+function setupView(info){
+ const setup=!!info?.needsSetup;authMode=setup?'setup':'login';
+ const button=$('login-form').querySelector('button[type=submit]'),hint=$('login-hint');
+ $('login-title').textContent=setup?'Create owner account':'Sign in';
+ $('login-copy').textContent=setup?(local?'Choose the email and password for this computer. They are separate from the hosted site.':'Choose the email and password you will use to open this dashboard.'):(local?'Sign in to the dashboard stored on this computer.':"Use the email and password you set for this dashboard.");
+ $('pass-label').textContent=setup?'Choose a password (10+ characters)':'Password';
+ $('pass').placeholder=setup?'Choose a password':'Your password';
+ $('pass').autocomplete=setup?'new-password':'current-password';
+ $('pass').minLength=setup?10:0;$('pass').maxLength=256;
+ $('login-action').textContent=setup?'Create account':'Sign in';
+ $('email').value=info?.email||$('email').value;
+ if(setup&&!setupCode){
+  hint.hidden=false;hint.textContent=local?'Open the one-time setup link printed in the terminal. Restart Omniroad to get a fresh one.':'Open the one-time setup link from the deployment to create the owner account.';
+  button.disabled=true;
+ }else{
+  hint.hidden=!setup;button.disabled=false;
+  hint.textContent=setup?'This setup link works once. After that, sign in with the email and password you choose.':'';
+ }
 }
 const pageSize=25;
 function status(id,text,error=false){const el=$(id);if(!el)return;el.textContent=text;el.toggleAttribute('data-error',error);}
@@ -91,7 +102,7 @@ function renderModels(){const container=$('model-list');container.replaceChildre
  if($('play-model').value&&!models().some(m=>m.enabled&&m.gatewayId===$('play-model').value)){$('play-model').value='';$('run').disabled=true;}}
 function render(){$('provider-count').textContent=state.providers.length;$('model-count').textContent=models().length;$('key-status').textContent=state.gateway?'Active':'Not issued';$('base-url').value=state.baseURL;$('rotate').textContent=state.gateway?'Rotate key':'Generate key';$('revoke').hidden=!state.gateway;renderProviders();renderModels();}
 async function load(){try{state=await api('state');authView(true);render();}catch(e){authView(false);if(e.status!==401)status('login-message',e.message,true);}}
-$('login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,'login-message',async()=>{status('login-message','Unlocking…');const passphrase=$('pass').value;$('pass').value='';if(localConfig?.needsSetup){await api('setup',{passphrase,code:setupCode});setupCode=null;localConfig.needsSetup=false;setupView();}else await api('login',{passphrase});status('login-message','');await load();});});
+$('login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,'login-message',async()=>{status('login-message',authMode==='setup'?'Creating the account…':'Signing in…');const email=$('email').value.trim(),password=$('pass').value;$('pass').value='';if(authMode==='setup'){await api('setup',{code:setupCode,email,password});setupCode=null;history.replaceState(null,'',location.pathname+location.search);}else await api('login',{email,password});status('login-message','');await load();});});
 $('logout').addEventListener('click',async()=>{try{await api('logout',{});authView(false);}catch(e){status('gateway-message',e.message,true);}});
 $('pd-cancel').addEventListener('click',()=>{$('provider-dialog').close();current=null;});
 $('provider-form').addEventListener('submit',e=>{e.preventDefault();if(!current)return;const meta=current.meta,kind=meta.kind,slug=kind==='custom'?($('slug').value.trim()||'custom'):kind;
@@ -112,4 +123,4 @@ $('hide-key').addEventListener('click',clearKey);
 $('filter').addEventListener('input',()=>{page=0;renderModels();});$('next').addEventListener('click',()=>{page++;renderModels();});$('prev').addEventListener('click',()=>{page--;renderModels();});
 $('play-form').addEventListener('submit',e=>{e.preventDefault();const prompt=$('prompt').value.trim();if(!prompt)return;busy(e.submitter,'play-message',async()=>{status('play-message','Waiting for the provider…');$('result').hidden=true;$('result').textContent='';const r=await api('playground',{model:$('play-model').value,prompt});$('result').textContent=r.choices?.[0]?.message?.content||'Provider returned no text.';$('result').hidden=false;status('play-message','Provider responded.');});});
 window.addEventListener('pagehide',clearKey);
-(async()=>{if(local){try{localConfig=await api('local-mode');setupView();}catch(e){authView(false);status('login-message',e.message,true);return;}}await load();})();
+(async()=>{try{const info=await api('session');if(info.signedIn&&!setupCode){await load();return;}authView(false);setupView({...info,needsSetup:!!setupCode||info.needsSetup});}catch(e){authView(false);status('login-message',e.message,true);}})();

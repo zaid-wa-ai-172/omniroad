@@ -34,3 +34,6 @@ dialog#provider-dialog::backdrop{background:#000a}
 #pd-connected .line{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 #pd-connected .button{width:100%}
 #pd-delete{grid-column:1/-1}
+
+#login-hint{margin:9px 0 0;font-size:12px;color:#b9a6d4}
+#login-hint a{color:#d3b0ff}

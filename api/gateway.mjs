@@ -10,7 +10,7 @@ export default {async fetch(req){
   const u=new URL(req.url);
   const route=u.pathname.startsWith('/v1/')||u.pathname.startsWith('/dashboard/')?u.pathname.slice(1):u.searchParams.get('route')||'';
   try{
-    engine??=app({root:process.env.OMNIROAD_ROOT,passphrase:process.env.OMNIROAD_PASSPHRASE,origin:process.env.OMNIROAD_ORIGIN||(process.env.VERCEL_PROJECT_PRODUCTION_URL?'https://'+process.env.VERCEL_PROJECT_PRODUCTION_URL:''),store});
+    engine??=app({root:process.env.OMNIROAD_ROOT,setupToken:process.env.OMNIROAD_SETUP_TOKEN||null,origin:process.env.OMNIROAD_ORIGIN||(process.env.VERCEL_PROJECT_PRODUCTION_URL?'https://'+process.env.VERCEL_PROJECT_PRODUCTION_URL:''),store});
     return await engine(req,route);
   }catch{return locked();}
 }};

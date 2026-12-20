@@ -73,6 +73,8 @@ Deploy production, then open `https://<your-site>/#setup=<OMNIROAD_SETUP_TOKEN>`
 
 **Forgot the hosted password:** change `OMNIROAD_SETUP_TOKEN` in the Vercel project to a new value, redeploy, and open `https://<your-site>/#setup=<new token>`. The setup form replaces the owner account; provider connections, their encrypted keys and the Omniroad gateway key are untouched. Anyone with the token can do this, so keep it out of chats and public places, and change it after a reset.
 
+The dashboard state is one JSON object in the Blob store, and every write is conditional on the ETag of the version it was read from. If two actions overlap, the second is refused with a 409 "State changed. Reload and try again." instead of overwriting the first, so a concurrent save cannot drop a provider key. The store never falls back to an unconditional write; the tests in `test/store.test.mjs` cover that, including a stale write and a delete racing a save.
+
 Do not expose `OMNIROAD_ROOT` or `OMNIROAD_SETUP_TOKEN` to the browser, the repository or logs; the backend refuses requests until it is configured. If the root is compromised, rotate upstream provider credentials and the Omniroad API key, not only the dashboard password. Keep hosting account administrator access private; administrators with enough hosting privileges can deploy code that accesses stored credentials.
 
 `npm ci && npm test` runs the local authentication, storage, routing and streaming tests with an injected upstream fixture. It does not use any real provider account or make an inference request over the internet.

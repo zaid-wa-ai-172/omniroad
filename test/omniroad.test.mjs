@@ -186,3 +186,34 @@ test('Google sign-in stays off when it is not configured or when running locally
  const info=await (await localRun(new Request('http://127.0.0.1:18765/dashboard/session'),'dashboard/session')).json();
  a.equal(info.local,true);a.equal(info.googleEnabled,false);
 });
+
+test('two simultaneous provider saves cannot lose one another',async()=>{
+ const f=fixture();const c=await f.setup();
+ const key=()=>'fixture_'+randomBytes(18).toString('hex');
+ const [a1,a2]=await Promise.all([
+  f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'gemini',slug:'gem',key:key()}}),
+  f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'groq',slug:'groq',key:key()}})
+ ]);
+ a.deepEqual([a1.status,a2.status].sort(),[200,409],'one save lands, the other is told to reload');
+ const stored=()=>[...f.data.values()][0].value.providers.map(p=>p.slug);
+ a.equal(stored().length,1,'the landed save is not clobbered');
+ const lost=stored()[0]==='gem'?{slug:'groq',kind:'groq'}:{slug:'gem',kind:'gemini'};
+ const retry=await f.req('dashboard/provider',{cookie:c,body:{action:'save',slug:lost.slug,kind:lost.kind,key:key()}});
+ a.equal(retry.status,200);
+ a.deepEqual(stored().sort(),['gem','groq'],'both providers are present after the retry');
+});
+
+test('a delete racing a save keeps the state consistent',async()=>{
+ const f=fixture();const c=await f.setup();
+ const key=()=>'fixture_'+randomBytes(18).toString('hex');
+ a.equal((await f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'gemini',slug:'gem',key:key()}})).status,200);
+ const [del,save]=await Promise.all([
+  f.req('dashboard/provider',{cookie:c,body:{action:'delete',slug:'gem'}}),
+  f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'groq',slug:'groq',key:key()}})
+ ]);
+ a.deepEqual([del.status,save.status].sort(),[200,409]);
+ const stored=()=>[...f.data.values()][0].value.providers.map(p=>p.slug);
+ if(del.status!==200)a.equal((await f.req('dashboard/provider',{cookie:c,body:{action:'delete',slug:'gem'}})).status,200);
+ if(save.status!==200)a.equal((await f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'groq',slug:'groq',key:key()}})).status,200);
+ a.deepEqual(stored().sort(),['groq'],'the delete and the save both end up applied');
+});

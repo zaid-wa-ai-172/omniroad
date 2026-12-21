@@ -26,7 +26,7 @@ test('owner signup, sign-in and API access stay separate',async()=>{
  const f=fixture();
  a.equal((await f.req('dashboard/state')).status,401);
  const info=await (await f.req('dashboard/session')).json();
- a.deepEqual(info,{local:false,needsSetup:true,signedIn:false,email:null,lockedFor:0,googleEnabled:false,googleEmail:null});
+ a.deepEqual(info,{local:false,needsSetup:true,signedIn:false,email:null,lockedFor:0,googleEnabled:false});
  a.equal((await f.req('dashboard/login',{body:{email:f.email,password:f.password}})).status,409);
  a.equal((await f.req('dashboard/setup',{body:{code:'wrong-code-wrong-code',email:f.email,password:f.password,consent:true}})).status,403);
  a.equal((await f.req('dashboard/setup',{body:{code:f.setupToken,email:'not-an-email',password:f.password,consent:true}})).status,400);
@@ -126,6 +126,7 @@ test('Google sign-in accepts only the owner address and never creates an account
  await f.setup();
  const session=await (await f.req('dashboard/session')).json();
  a.equal(session.googleEnabled,true);
+ a.equal(JSON.stringify(session).includes('@'),false,'the owner address is not in an unauthenticated session response');
  const start=await f.req('dashboard/auth/google');
  a.equal(start.status,302);
  const location=new URL(start.headers.get('location'));
@@ -216,4 +217,30 @@ test('a delete racing a save keeps the state consistent',async()=>{
  if(del.status!==200)a.equal((await f.req('dashboard/provider',{cookie:c,body:{action:'delete',slug:'gem'}})).status,200);
  if(save.status!==200)a.equal((await f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'groq',slug:'groq',key:key()}})).status,200);
  a.deepEqual(stored().sort(),['groq'],'the delete and the save both end up applied');
+});
+
+test('the owner address is not exposed to unauthenticated callers',async()=>{
+ const google={clientId:'client-123.apps.googleusercontent.com',clientSecret:'secret-abc'};
+ const f=fixture({google,googleUser:{email:'owner@example.com',email_verified:true}});
+ const before=await f.req('dashboard/session');
+ a.equal(before.status,200);
+ const body=await before.json();
+ a.equal(JSON.stringify(body).includes('@'),false,'no address in any field before setup');
+ a.equal(body.needsSetup,true);
+ await f.setup();
+ const out=await f.req('dashboard/session');
+ const text=await out.text();
+ a.equal(text.includes('@'),false,'no address in any field after setup either');
+ a.match(text,/"signedIn":false/);
+ a.match(text,/"googleEnabled":true/);
+ a.equal(text.includes('owner@example.com'),false);
+ const start=await f.req('dashboard/auth/google');
+ a.equal(start.status,302);
+ const location=start.headers.get('location');
+ a.equal(location.includes('@'),false,'the Google redirect does not carry the owner address');
+ a.equal(new URL(location).searchParams.get('login_hint'),null);
+ const signedIn=await f.req('dashboard/session',{cookie:(await f.login())});
+ const authed=await signedIn.json();
+ a.equal(authed.signedIn,true);
+ a.equal(authed.email,'owner@example.com','a signed-in owner still gets their own address');
 });

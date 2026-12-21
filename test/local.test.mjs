@@ -34,7 +34,7 @@ test('loopback owner account, session, restart and reset keep provider keys',asy
  let {send,cookieFrom}=helpers(s);
 
  let r=await send('/dashboard/session');
- a.deepEqual(await r.json(),{local:true,needsSetup:true,signedIn:false,email:null,lockedFor:0,googleEnabled:false,googleEmail:null});
+ a.deepEqual(await r.json(),{local:true,needsSetup:true,signedIn:false,email:null,lockedFor:0,googleEnabled:false});
  a.equal((await send('/v1/models')).status,401);
  a.equal((await send('/dashboard/state')).status,401);
  const observedHostStatus=await new Promise((resolve,reject)=>{const x=request(s.origin,{headers:{Host:'example.net'}},resp=>{resp.resume();resolve(resp.statusCode);});x.on('error',reject);x.end();});

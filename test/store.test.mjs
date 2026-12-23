@@ -22,6 +22,8 @@ function fakeBlob(){
       if(!o)return null;
       return {statusCode:200,blob:{etag:o.etag},stream:new Response(o.body).body};
     },
+    // A hot object is served with a weak validator the write API will not match.
+    weakenEtag(){const o=objects.get(NAME);if(o)o.etag='W/'+o.etag;},
     async put(name,body,options={}){
       this.writes++;
       const o=objects.get(name);
@@ -64,14 +66,27 @@ test('two concurrent saves from the same read: one lands, the other is refused, 
   a.deepEqual(blob.stored().providers.map(p=>p.slug).sort(),['a','b']);
 });
 
-test('an unusable ETag is refused instead of overwriting, so no update is lost',async()=>{
+test('a weak ETag that the write API will not match still saves when nothing changed',async()=>{
   const blob=fakeBlob();blob.seed({providers:providers(2)});const store=storeFor(blob);
-  const before=blob.stored();
   const read=await store.get(NAME);
   blob.breakConditionalWrites(true);
+  // Without the body it based its write on, the store cannot prove the write is
+  // safe, so it refuses rather than overwriting.
   await a.rejects(()=>store.put(NAME,{providers:providers(5)},read.etag),e=>e.status===409);
-  a.deepEqual(blob.stored(),before,'the stored state is untouched');
-  a.ok(blob.writes>=1);
+  a.deepEqual(blob.stored().providers.map(p=>p.slug),['p0','p1'],'the stored state is untouched');
+  // With it, and with the stored body unchanged, the write lands.
+  await store.put(NAME,{providers:providers(3)},read.etag,{base:read.body});
+  a.deepEqual(blob.stored().providers.map(p=>p.slug),['p0','p1','p2']);
+});
+
+test('a weak ETag does not let a stale write through: changed content is still a conflict',async()=>{
+  const blob=fakeBlob();blob.seed({providers:providers(1)});const store=storeFor(blob);
+  const read=await store.get(NAME);
+  blob.breakConditionalWrites(true);
+  // Someone else's write lands while our ETag is unusable.
+  blob.seed({providers:providers(4)});
+  await a.rejects(()=>store.put(NAME,{providers:providers(2)},read.etag,{base:read.body}),e=>e.status===409);
+  a.deepEqual(blob.stored().providers.map(p=>p.slug),['p0','p1','p2','p3'],'the newer state survives');
 });
 
 test('the first write creates the object, and a second create is a conflict',async()=>{

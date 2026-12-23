@@ -8,7 +8,7 @@ const day='2026-12-20T00:00:00Z';
 function fixture({google=null,googleUser=null}={}){
  const data=new Map(),up=[];const password='correct-horse-'+randomBytes(6).toString('hex'),email='owner@example.com',setupToken='setup-'+randomBytes(12).toString('hex');
  let serial=0,clock=Date.parse(day);
- const store={async get(k){return structuredClone(data.get(k)||null)},async put(k,value,etag){const current=data.get(k);if((current?.etag??null)!==etag)throw Object.assign(new Error('conflict'),{status:409});data.set(k,{etag:String(++serial),value:structuredClone(value)});}};
+ const store={async get(k){const row=data.get(k);return row?{...structuredClone(row),body:JSON.stringify(row.value)}:null},async put(k,value,etag,options={}){const current=data.get(k);if((current?.etag??null)!==etag)throw Object.assign(new Error('conflict'),{status:409});data.set(k,{etag:String(++serial),value:structuredClone(value)});}};
  const transport=async(url,init)=>{up.push({url,...init});
   if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'ya29.fixture',token_type:'Bearer'});
   if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json(googleUser||{});

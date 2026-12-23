@@ -244,3 +244,28 @@ test('the owner address is not exposed to unauthenticated callers',async()=>{
  a.equal(authed.signedIn,true);
  a.equal(authed.email,'owner@example.com','a signed-in owner still gets their own address');
 });
+
+test('a pasted key is normalised: quotes and surrounding whitespace are stripped, not rejected',async()=>{
+ const f=fixture();const c=await f.setup();
+ const bare='fixture_'+randomBytes(18).toString('hex');
+ const shapes=[`"${bare}"`,`'${bare}'`,`  ${bare}\n`,`\t"${bare}"\n`];
+ for(const pasted of shapes){
+  const r=await f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'gemini',slug:'gem',key:pasted}});
+  a.equal(r.status,200,`accepted: ${JSON.stringify(pasted)}`);
+  const sent=f.up.at(-1).headers.Authorization;
+  a.equal(sent,`Bearer ${bare}`,'the provider receives the key itself, without the paste');
+  const state=[...f.data.values()][0].value;
+  a.ok(!JSON.stringify(state).includes(bare),'the stored copy stays encrypted');
+ }
+});
+
+test('a key that is malformed inside is still refused',async()=>{
+ const f=fixture();const c=await f.setup();
+ const bare='fixture_'+randomBytes(18).toString('hex');
+ for(const bad of [bare.slice(0,4)+' '+bare.slice(4),`${bare.slice(0,4)}"${bare.slice(4)}`,'short','""',"''",'   ']){
+  const r=await f.req('dashboard/provider',{cookie:c,body:{action:'save',kind:'gemini',slug:'gem',key:bad}});
+  a.equal(r.status,400,`refused: ${JSON.stringify(bad)}`);
+  a.match((await r.json()).error.message,/Paste the key on its own/);
+ }
+ a.equal([...f.data.values()][0].value.providers.length,0);
+});

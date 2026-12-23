@@ -31,6 +31,7 @@ function setupView(info){
  }
  if(!setup&&googleNote&&GOOGLE_NOTES[googleNote])status('login-message',GOOGLE_NOTES[googleNote],true);
 }
+const cleanKey=v=>{let k=String(v??'').trim();if(k.length>=2){const q=k[0];if((q==='"'||q==="'")&&k.at(-1)===q)k=k.slice(1,-1).trim();}return k;};
 const pageSize=25;
 function status(id,text,error=false){const el=$(id);if(!el)return;el.textContent=text;el.toggleAttribute('data-error',error);}
 function authView(authed){$('login-view').hidden=authed;$('dashboard-view').hidden=!authed;$('logout').hidden=!authed;if(!authed){state=undefined;clearKey();$('prompt').value='';$('result').textContent='';$('result').hidden=true;$('play-model').value='';$('provider-grid').replaceChildren();$('model-list').replaceChildren();}}
@@ -114,7 +115,7 @@ $('login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitte
 $('logout').addEventListener('click',async()=>{try{await api('logout',{});authView(false);}catch(e){status('gateway-message',e.message,true);}});
 $('pd-cancel').addEventListener('click',()=>{$('provider-dialog').close();current=null;});
 $('provider-form').addEventListener('submit',e=>{e.preventDefault();if(!current)return;const meta=current.meta,kind=meta.kind,slug=kind==='custom'?($('slug').value.trim()||'custom'):kind;
- busy($('pd-save'),'pd-message',async()=>{status('pd-message','Contacting the provider…');const key=$('provider-key').value.trim();$('provider-key').value='';
+ busy($('pd-save'),'pd-message',async()=>{status('pd-message','Contacting the provider…');const key=cleanKey($('provider-key').value);$('provider-key').value='';
   state=await api('provider',{action:'save',kind,slug,key,base:$('custom-base').value.trim(),workspace:$('workspace').value.trim()});
   $('provider-dialog').close();current=null;render();
   status('provider-message',`${meta.label} key saved and its models loaded. Enable chat when you want to call them.`);});});

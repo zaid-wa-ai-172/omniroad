@@ -8,7 +8,7 @@ const NAME='omniroad/state-v1.json';
 // A stand-in for the Vercel Blob client: ETag-conditional writes, the same
 // return shapes the store reads, and a switch that makes every conditional
 // write fail the way a cached weak ETag did in production.
-function fakeBlob(){
+function fakeBlob({weakReads=false}={}){
   const objects=new Map();let serial=0,broken=false;
   const etag=()=>`"${(++serial).toString(16).padStart(8,'0')}"`;
   return {
@@ -20,7 +20,8 @@ function fakeBlob(){
     async get(name){
       const o=objects.get(name);
       if(!o)return null;
-      return {statusCode:200,blob:{etag:o.etag},stream:new Response(o.body).body};
+      // A real hot object comes back with a weak validator and no size.
+      return {statusCode:200,blob:{etag:weakReads?'W/'+o.etag:o.etag,size:weakReads?0:o.body.length},stream:new Response(o.body).body};
     },
     // A hot object is served with a weak validator the write API will not match.
     weakenEtag(){const o=objects.get(NAME);if(o)o.etag='W/'+o.etag;},
@@ -105,4 +106,14 @@ test('a write against a fresh ETag succeeds after a failed attempt',async()=>{
   const fresh=await store.get(NAME);
   await store.put(NAME,{providers:[...fresh.value.providers,{slug:'late',kind:'groq',box:'sealed'}]},fresh.etag);
   a.deepEqual(blob.stored().providers.map(p=>p.slug),['p0','late']);
+});
+
+test('a weak validator from a read is normalised, so the conditional path still works',async()=>{
+  const blob=fakeBlob({weakReads:true});blob.seed({providers:providers(1)});
+  const store=storeFor(blob);
+  const read=await store.get(NAME);
+  a.match(read.etag,/^"/,'the ETag is handed to the caller in strong form');
+  await store.put(NAME,{providers:providers(2)},read.etag,{base:read.body});
+  a.deepEqual(blob.stored().providers.map(p=>p.slug),['p0','p1']);
+  a.equal(blob.writes,1,'one conditional write, no fallback needed');
 });
